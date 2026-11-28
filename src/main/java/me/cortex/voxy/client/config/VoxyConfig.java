@@ -35,6 +35,9 @@ public class VoxyConfig {
     public float subDivisionSize = 64;
     public String fogMode;
     public boolean dontUseSodiumBuilderThreads = false;
+    //Multiplayer: identify worlds by a fingerprint of what the server sends about them (dimension, world spawn,
+    //world border) instead of the hashed seed, which proxies and anti seed-cracking plugins make unreliable
+    public boolean multiplayerWorldFingerprint = true;
     public String ssaoMode;
 
     public SSAO.SSAOMode getSSAOMode() {

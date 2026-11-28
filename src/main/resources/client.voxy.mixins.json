@@ -19,6 +19,7 @@
     "iris.MixinStandardMacros",
     "minecraft.MixinClientChunkCache",
     "minecraft.MixinClientLevel",
+    "minecraft.MixinClientPacketListenerWorldInfo",
     "minecraft.MixinDebugScreenEntryList",
     "minecraft.MixinFogRenderer",
     "minecraft.MixinLevelExtractor",

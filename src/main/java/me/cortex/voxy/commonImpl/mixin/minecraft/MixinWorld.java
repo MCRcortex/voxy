@@ -40,4 +40,9 @@ public class MixinWorld implements IWorldGetIdentifier {
     public WorldIdentifier voxy$getIdentifier() {
         return this.identifier;
     }
+
+    @Override
+    public void voxy$setIdentifier(WorldIdentifier identifier) {
+        this.identifier = identifier;
+    }
 }

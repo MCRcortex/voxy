@@ -1,5 +1,6 @@
 package me.cortex.voxy.client.mixin.minecraft;
 
+import me.cortex.voxy.client.MultiplayerWorldFingerprint;
 import me.cortex.voxy.client.config.VoxyConfig;
 import me.cortex.voxy.common.world.service.VoxelIngestService;
 import me.cortex.voxy.commonImpl.VoxyCommon;
@@ -46,6 +47,7 @@ public abstract class MixinClientLevel {
             final int seaLevel,
             CallbackInfo cir) {
         this.bottomSectionY = ((Level)(Object)this).getMinY()>>4;
+        MultiplayerWorldFingerprint.onLevelCreated((ClientLevel)(Object)this);
     }
 
     @Inject(method = "setBlocksDirty", at = @At("TAIL"))
