@@ -78,14 +78,14 @@ vec2 getBaseUV() {
 bool isTintedFromTexture(vec2 uv) {
     //this isnt great since with mipmaps it could kinda break
     vec4 colour = texture(blockModelAtlas, uv, -16);
-    uint alpha = uint(colour.a*255);
-    return (alpha&1)==1;
+    uint alpha = uint(colour.a*255.0);
+    return (alpha&1u)==1u;
 }
 
 vec4 computeTint(vec2 uv) {//this is very branchy, TODO: fix
     uint tintingFunction = tintingState();
-    bool tint = tintingFunction == 2;
-    if (tintingFunction == 1) {//Partial/masked tint
+    bool tint = tintingFunction == 2u;
+    if (tintingFunction == 1u) {//Partial/masked tint
         /*
         vec4 tintTest = texture(blockModelAtlas, uv, -2);
         if (abs(tintTest.r-tintTest.g) < 0.02f && abs(tintTest.g-tintTest.b) < 0.02f) {
@@ -93,7 +93,7 @@ vec4 computeTint(vec2 uv) {//this is very branchy, TODO: fix
         }*/
         tint = isTintedFromTexture(uv);
     }
-    return mix(vec4(1), uint2vec4RGBA(interData.z).yzwx, tint);
+    return mix(vec4(1.0), uint2vec4RGBA(interData.z).yzwx, bvec4(tint));
 }
 
 #ifdef PATCHED_SHADER
