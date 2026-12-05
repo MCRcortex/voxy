@@ -93,7 +93,7 @@ vec4 computeTint(vec2 uv) {//this is very branchy, TODO: fix
         }*/
         tint = isTintedFromTexture(uv);
     }
-    return mix(vec4(1), uint2vec4RGBA(interData.z).yzwx, tint);
+    return mix(vec4(1), uint2vec4RGBA(interData.z).yzwx, bvec4(tint));
 }
 
 #ifdef PATCHED_SHADER

@@ -203,9 +203,9 @@ public class SoftwareRasterizer {
             return;
         }
 
-        if (this.rasterUV&&!this.doTheBlending) {
+        if (this.rasterUV && !this.doTheBlending) {
             final int MSK = ((1<<16)-1);
-            colour = ((int) (u*MSK))|(((int) (v*MSK))<<16);
+            colour = ((int) (Math.clamp(u,0,1)*MSK))|(((int) (Math.clamp(v,0,1)*MSK))<<16);
         }
 
         //Stencil increment first
@@ -228,7 +228,7 @@ public class SoftwareRasterizer {
         int srcColour = (int) this.framebuffer[index];
         this.framebuffer[index] &= ~Integer.toUnsignedLong(-1);
 
-        if (this.doTheBlending) {//Blending
+        if (this.doTheBlending && !this.rasterUV) {//Blending
             //mutate colour var
             colour = doBlending(srcColour, colour);
         }
