@@ -52,6 +52,7 @@ public final class DhClientSession {
         final DhLodWriter writer;
         String levelKey;
         DhSyncStore store;
+        volatile boolean dropped;//Set on the client thread when the player leaves this level, queued writes for it are skipped
         final LongOpenHashSet done = new LongOpenHashSet();
         final LongOpenHashSet outOfRange = new LongOpenHashSet();
         final Long2LongOpenHashMap retryAt = new Long2LongOpenHashMap();
@@ -144,6 +145,7 @@ public final class DhClientSession {
         var ls = this.level;
         if (ls == null) return;
         this.level = null;
+        ls.dropped = true;
         for (int tracker : ls.pending.keySet()) {
             this.send(new DhMessage.Cancel(tracker));
         }
@@ -332,12 +334,13 @@ public final class DhClientSession {
     //Receiver thread
     private boolean write(LevelState ls, DhFullDataDecoder.Section section, int mask) {
         var inst = VoxyCommon.getInstance();
-        if (inst != this.instance || !inst.isIngestEnabled(ls.id)) return false;
+        //A level that was left must not be written, or reopened after voxy has released its world engine
+        if (ls.dropped || inst != this.instance || !inst.isIngestEnabled(ls.id)) return false;
         var engine = inst.getOrCreate(ls.id, true);
         if (engine == null) return false;
         try {
             if (!engine.isLive()) return false;
-            return ls.writer.write(engine, section, mask, () -> this.closed || !engine.isLive());
+            return ls.writer.write(engine, section, mask, () -> this.closed || ls.dropped || !engine.isLive());
         } finally {
             if (engine.isLive()) engine.releaseRef();
         }
