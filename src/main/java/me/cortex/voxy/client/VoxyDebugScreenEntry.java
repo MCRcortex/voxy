@@ -2,6 +2,7 @@ package me.cortex.voxy.client;
 
 import me.cortex.voxy.client.core.IVoxyRenderSystemHolder;
 import me.cortex.voxy.client.core.VoxyRenderSystem;
+import me.cortex.voxy.client.dh.DhClient;
 import me.cortex.voxy.commonImpl.VoxyCommon;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
@@ -23,6 +24,12 @@ public class VoxyDebugScreenEntry implements DebugScreenEntry {
         var instance = VoxyCommon.getInstance();
         if (instance == null) {
             return;
+        }
+
+        List<String> dhLines = new ArrayList<>();
+        DhClient.addDebug(dhLines);
+        if (!dhLines.isEmpty()) {
+            lines.addToGroup(Identifier.fromNamespaceAndPath("voxy", "dh_debug"), dhLines);
         }
 
         VoxyRenderSystem vrs = IVoxyRenderSystemHolder.getNullable();

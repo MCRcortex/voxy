@@ -76,7 +76,11 @@ public class VoxyConfigMenu implements ConfigEntryPoint {
                                 new BoolOption(
                                         "voxy:ingest_enabled",
                                         Component.translatable("voxy.config.general.ingest"),
-                                        ()->CFG.ingestEnabled, v->CFG.ingestEnabled=v)
+                                        ()->CFG.ingestEnabled, v->CFG.ingestEnabled=v),
+                                new BoolOption(
+                                        "voxy:server_lod_enabled",
+                                        Component.translatable("voxy.config.general.serverLod"),
+                                        ()->CFG.serverLodEnabled, v->CFG.serverLodEnabled=v)
                         )
                 ).setEnabler("voxy:enabled"),
                 new Page(Component.translatable("voxy.config.rendering"),

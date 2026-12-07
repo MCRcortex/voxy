@@ -16,6 +16,9 @@
   "voxy.config.general.ingest": "Chunk Ingest",
   "voxy.config.general.ingest.tooltip": "Enables or disables voxies ability to convert new chunks into LoDs",
 
+  "voxy.config.general.serverLod": "Server LODs",
+  "voxy.config.general.serverLod.tooltip": "Receives LODs from servers that support the Distant Horizons protocol and stores them in voxy",
+
   "voxy.config.general.rendering": "Voxy Rendering",
   "voxy.config.general.rendering.tooltip": "Enables or disables voxy rendering",
 
