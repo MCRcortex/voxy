@@ -111,12 +111,22 @@ public final class DhClientSession {
     }
 
     void start() {
+        if (this.mc.level != null) {
+            this.switchLevel(this.mc.level);
+        } else {
+            this.sendSessionConfig();
+        }
+    }
+
+    //Negotiates the session again. Behind a proxy a backend switch keeps this connection (and this session) but the new
+    // backend has no session for us, and refuses every request until it receives a config. Wait for its reply before
+    // requesting, its limits may differ from the previous backend's.
+    private void sendSessionConfig() {
+        this.config = null;
+        if (this.state != State.CLOSED) this.state = State.HANDSHAKE;
         int rd = this.renderDistanceChunks();
         this.send(new DhMessage.SessionConfig(DhMessage.SessionConfig.PLAN_SURFACE_THEN_CHUNKS,
                 rd, 0, 0, 0, 32, true, rd, true, rd, 64, 0));
-        if (this.mc.level != null) {
-            this.switchLevel(this.mc.level);
-        }
     }
 
     private void send(DhMessage message) {
@@ -138,6 +148,7 @@ public final class DhClientSession {
         var id = WorldIdentifier.of(newLevel);
         if (id == null) return;
         this.level = new LevelState(newLevel, id, this.instance.getStorageBasePath().resolve(id.getWorldId()));
+        this.sendSessionConfig();
         this.send(new DhMessage.RequestLevelInit(this.level.dimension));
     }
 
