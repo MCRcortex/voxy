@@ -339,12 +339,12 @@ tasks.register('makeExcludedRocksDB', Zip) {
     exclude {
         def file = it.name
         if (file.endsWith(".jnilib")) {
-            return true
+            return file != "librocksdbjni-osx-arm64.jnilib"
         }
         if (!file.endsWith(".so")) {
             return false
         }
-        return ["osx", "linux32", "musl", "s390x", "riscv64", "ppc64le", "aarch64"].any(file::contains)
+        return ["linux32", "musl", "s390x", "riscv64", "ppc64le", "aarch64"].any(file::contains)
     }
 }
 
