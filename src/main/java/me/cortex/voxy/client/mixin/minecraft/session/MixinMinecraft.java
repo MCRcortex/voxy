@@ -16,12 +16,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
 public class MixinMinecraft {
-    @WrapOperation(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuBackend;createDevice(Lcom/mojang/renderpearl/api/device/GpuDebugOptions;)Lcom/mojang/renderpearl/api/device/GpuDevice;"))
-    private static GpuDevice voxy$forceOpenglDevice(GpuBackend instance, GpuDebugOptions gpuDebugOptions, Operation<GpuDevice> original) throws BackendCreationException {
+    @WrapOperation(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuBackend;createDevice(Ljava/lang/String;ILcom/mojang/renderpearl/api/device/GpuDebugOptions;)Lcom/mojang/renderpearl/api/device/GpuDevice;"))
+    private static GpuDevice voxy$forceOpenglDevice(GpuBackend instance, String applicationName, int applicationVersion, GpuDebugOptions gpuDebugOptions, Operation<GpuDevice> original) throws BackendCreationException {
         if (instance instanceof VulkanBackend) {
             throw new BackendCreationException("Voxy does not presently support vulkan", BackendCreationException.Reason.OTHER);
         }
-        return original.call(instance, gpuDebugOptions);
+        return original.call(instance, applicationName, applicationVersion, gpuDebugOptions);
     }
 
 

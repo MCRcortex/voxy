@@ -8,14 +8,12 @@ import kroppeb.stareval.function.FunctionReturn;
 import kroppeb.stareval.function.Type;
 import me.cortex.voxy.client.core.IrisVoxyRenderPipeline;
 import me.cortex.voxy.client.core.rendering.util.LightMapHelper;
-import me.cortex.voxy.client.mixin.iris.CustomUniformsAccessor;
 import me.cortex.voxy.client.mixin.iris.IrisRenderingPipelineAccessor;
 import me.cortex.voxy.common.Logger;
 import net.irisshaders.iris.gl.buffer.ShaderStorageBufferHolder;
 import net.irisshaders.iris.gl.image.ImageHolder;
 import net.irisshaders.iris.gl.sampler.GlSampler;
 import net.irisshaders.iris.gl.sampler.SamplerHolder;
-import net.irisshaders.iris.gl.state.FogMode;
 import net.irisshaders.iris.gl.state.ValueUpdateNotifier;
 import net.irisshaders.iris.gl.texture.InternalTextureFormat;
 import net.irisshaders.iris.gl.texture.TextureType;
@@ -23,7 +21,12 @@ import net.irisshaders.iris.gl.uniform.*;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.targets.RenderTarget;
 import net.irisshaders.iris.targets.RenderTargets;
-import net.irisshaders.iris.uniforms.CommonUniforms;
+import net.irisshaders.iris.targets.WorldRenderTargets;
+import net.irisshaders.iris.backend.IrisImage;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.opengl.GlTextureView;
+import net.irisshaders.iris.layer.GbufferPrograms;
+import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import net.irisshaders.iris.uniforms.custom.cached.*;
 import org.joml.*;
@@ -43,8 +46,8 @@ import static org.lwjgl.opengl.GL43C.GL_SHADER_STORAGE_BUFFER;
 
 public class IrisVoxyRenderPipelineData {
     public IrisVoxyRenderPipeline thePipeline;
-    public final int[] opaqueDrawTargets;
-    public final int[] translucentDrawTargets;
+    public final IntSupplier[] opaqueDrawTargets;
+    public final IntSupplier[] translucentDrawTargets;
     private final String opaquePatch;
     private final String translucentPatch;
     private final StructLayout uniforms;
@@ -59,7 +62,7 @@ public class IrisVoxyRenderPipelineData {
     public final boolean skipShaderDepthHackFix;
     public final boolean useDynamicFarPlane;
 
-    private IrisVoxyRenderPipelineData(IrisShaderPatch patch, int[] opaqueDrawTargets, int[] translucentDrawTargets, StructLayout uniformSet, Runnable blendingSetup, ImageSet imageSet, SSBOSet ssboSet) {
+    private IrisVoxyRenderPipelineData(IrisShaderPatch patch, IntSupplier[] opaqueDrawTargets, IntSupplier[] translucentDrawTargets, StructLayout uniformSet, Runnable blendingSetup, ImageSet imageSet, SSBOSet ssboSet) {
         this.opaqueDrawTargets = opaqueDrawTargets;
         this.translucentDrawTargets = translucentDrawTargets;
         this.opaquePatch = patch.getPatchOpaqueSource();
@@ -116,12 +119,13 @@ public class IrisVoxyRenderPipelineData {
         return new IrisVoxyRenderPipelineData(patch, opaqueDrawTargets, translucentDrawTargets, uniforms, patch.createBlendSetup(), imageSet, ssboSet);
     }
 
-    private static int[] getDrawBuffers(int[] targets, ImmutableSet<Integer> stageWritesToAlt, RenderTargets rt) {
-        int[] targetTextures = new int[targets.length];
+    //Iris 1.12 recreates the target textures on resize, so the GL ids have to be resolved when used
+    private static IntSupplier[] getDrawBuffers(int[] targets, ImmutableSet<Integer> stageWritesToAlt, RenderTargets rt) {
+        IntSupplier[] targetTextures = new IntSupplier[targets.length];
         for(int i = 0; i < targets.length; i++) {
             RenderTarget target = rt.getOrCreate(targets[i]);
-            int textureId = stageWritesToAlt.contains(targets[i]) ? target.getAltTexture() : target.getMainTexture();
-            targetTextures[i] = textureId;
+            boolean alt = stageWritesToAlt.contains(targets[i]);
+            targetTextures[i] = () -> ((GlTextureView) target.getTextureView(alt, false)).glId();
         }
         return targetTextures;
     }
@@ -269,6 +273,16 @@ public class IrisVoxyRenderPipelineData {
                 v3icu.writeTo(ret);
                 ((Vector3i)ret.objectReturn).getToAddress(ptr);
             };
+        } else if (uniform instanceof Float3MatrixCachedUniform f3mcu) {
+            return ptr->{ptr += offset;
+                f3mcu.writeTo(ret);
+                var m = (Matrix3fc)ret.objectReturn;
+                for (int c = 0; c < 3; c++) {
+                    MemoryUtil.memPutFloat(ptr+c*16L, m.get(c, 0));
+                    MemoryUtil.memPutFloat(ptr+c*16L+4, m.get(c, 1));
+                    MemoryUtil.memPutFloat(ptr+c*16L+8, m.get(c, 2));
+                }
+            };
         } else if (uniform instanceof Float4MatrixCachedUniform f4mcu) {
             return ptr->{ptr += offset;
                 f4mcu.writeTo(ret);
@@ -286,7 +300,7 @@ public class IrisVoxyRenderPipelineData {
     private static int getSizeAndAlignment(UniformType type) {
         return switch (type) {
             case INT, FLOAT -> P(1,1);//Size, Alignment
-            case MAT3 -> P(4+4+3,4);//is funky as each row is a vec3 padded to a vec4
+            case MAT3 -> P(4*3,4);//3 columns, each a vec3 padded to a vec4
             case MAT4 -> P(4*4,4);
             case VEC2, VEC2I -> P(2,2);
             case VEC3, VEC3I -> P(3,4);
@@ -295,9 +309,9 @@ public class IrisVoxyRenderPipelineData {
     }
     private static int getUniformOrdering(UniformType type) {
         return switch (type) {
-            case MAT4, VEC4, VEC4I -> 0;
+            case MAT4, MAT3, VEC4, VEC4I -> 0;
             case VEC2, VEC2I -> 1;
-            case VEC3, VEC3I, MAT3 -> 2;
+            case VEC3, VEC3I -> 2;
             case INT, FLOAT -> 3;
         };
     }
@@ -306,132 +320,39 @@ public class IrisVoxyRenderPipelineData {
 
     }
     private static List<UniformWritingHolder> createUniformSet(CustomUniforms cu, IrisShaderPatch patch) {
-        //This is a fking awful hack... but it works thinks
-
+        //Since Iris 1.12 every frame uniform (builtin + custom + voxy's own) is a CachedUniform in the frame uniform list
+        Set<String> wanted = new HashSet<>(List.of(patch.getUniformList()));
         List<UniformWritingHolder> uniforms = new ArrayList<>();
         Set<String> seenUniforms = new HashSet<>();
-        DynamicLocationalUniformHolder uniformBuilder = new DynamicLocationalUniformHolder() {
-            @Override
-            public DynamicLocationalUniformHolder uniform1i(UniformUpdateFrequency updateFrequency, String name, IntSupplier value) {
-                return this.uniform1i(name, value, null);
-            }
-
-            @Override
-            public DynamicLocationalUniformHolder uniform1i(String name, IntSupplier value, ValueUpdateNotifier notifier) {
-                this.injectDynamicUniformType(name, UniformType.INT, offset->{
-                    return ptr->{
-                        MemoryUtil.memPutInt(ptr+offset, value.getAsInt());
-                    };
-                });
-                return this;
-            }
-
-
-            @Override
-            public DynamicLocationalUniformHolder uniform1f(UniformUpdateFrequency updateFrequency, String name, FloatSupplier value) {
-                return this.uniform1f(name, value, null);
-            }
-
-            @Override
-            public DynamicLocationalUniformHolder uniform1f(String name, FloatSupplier value, ValueUpdateNotifier notifier) {
-                this.injectDynamicUniformType(name, UniformType.FLOAT, offset->{
-                    return ptr->{
-                        MemoryUtil.memPutFloat(ptr+offset, value.getAsFloat());
-                    };
-                });
-                return this;
-            }
-
-
-            @Override
-            public DynamicLocationalUniformHolder uniform3f(UniformUpdateFrequency updateFrequency, String name, Supplier<Vector3f> value) {
-                return this.uniform3f(name, value, null);
-            }
-
-            @Override
-            public DynamicLocationalUniformHolder uniform3f(String name, Supplier<Vector3f> value, ValueUpdateNotifier notifier) {
-                this.injectDynamicUniformType(name, UniformType.VEC3, offset->{
-                    return ptr->{
-                      value.get().getToAddress(ptr+offset);
-                    };
-                });
-                return this;
-            }
-
-            private void injectDynamicUniformType(String name, UniformType type, Long2ObjectFunction<LongConsumer> supplier) {
-                var names = patch.getUniformList();
-                for (int i = 0; i < names.length; i++) {
-                    if (names[i].equals(name)) {
-                        if (!seenUniforms.add(name)) {
-                            throw new IllegalArgumentException("Already added uniform: " + name);
-                        }
-                        uniforms.add(new UniformWritingHolder(name, type, supplier));
-                        break;
-                    }
-                }
-            }
-
-            @Override
-            public DynamicLocationalUniformHolder addDynamicUniform(Uniform uniform, ValueUpdateNotifier valueUpdateNotifier) {
-                throw new IllegalStateException("Type not implemented for uniform: " + uniform);
-                //return this;
-            }
-            //TODO: override the uniform1b call to specialcase booleans
-
-            @Override
-            public LocationalUniformHolder addUniform(UniformUpdateFrequency uniformUpdateFrequency, Uniform uniform) {
-                //TODO: error/log the type of uniform that was added (and its location)
-
-                if (uniform instanceof BooleanUniform bu) {
-                    //TODO: need to assert the loc is from a actually valid location
-                    int loc = bu.getLocation();
-                    var ul = patch.getUniformList();
-                    if (loc<ul.length) {
-                        var uniformName = ul[loc];
-                    }
-                }
-                return this;
-            }
-
-            @Override
-            public OptionalInt location(String uniformName, UniformType uniformType) {
-                //Yes am aware how performant inefficent this is... just dont care tbh since is on setup and is small
-                var names = patch.getUniformList();
-                for (int i = 0; i < names.length; i++) {
-                    if (names[i].equals(uniformName)) {
-                        return OptionalInt.of(i);//Have a base uniform offset of 10
-                    }
-                }
-                return OptionalInt.empty();
-            }
-
-            @Override
-            public UniformHolder externallyManagedUniform(String s, UniformType uniformType) {
-                return null;
-            }
-        };
-        CommonUniforms.addDynamicUniforms(uniformBuilder, FogMode.PER_FRAGMENT);
-        cu.assignTo(uniformBuilder);
-        cu.mapholderToPass(uniformBuilder, patch);
 
         FunctionReturn cachedReturn = new FunctionReturn();
-        ((CustomUniformsAccessor)cu).getLocationMap().get(patch).object2IntEntrySet().forEach(entry-> {
-            if (!seenUniforms.add(entry.getKey().getName())) {
-                throw new IllegalArgumentException("Already added uniform: " + entry.getKey().getName());
+        for (var uniform : cu.frameUniforms()) {
+            if (!wanted.contains(uniform.getName())) continue;
+            if (!seenUniforms.add(uniform.getName())) {
+                throw new IllegalArgumentException("Already added uniform: " + uniform.getName());
             }
-            uniforms.add(new UniformWritingHolder(entry.getKey().getName(), Type.convert(entry.getKey().getType()),offset->createWriter(offset, cachedReturn, entry.getKey())));
-        });
+            uniforms.add(new UniformWritingHolder(uniform.getName(), Type.convert(uniform.getType()), offset->createWriter(offset, cachedReturn, uniform)));
+        }
+
+        //Per draw uniforms are no longer frame uniforms in Iris 1.12, provide the ones voxy can meaningfully supply
+        addDrawFallback(uniforms, seenUniforms, wanted, "entityId", UniformType.INT, ptr->MemoryUtil.memPutInt(ptr, CapturedRenderingState.INSTANCE.getCurrentRenderedEntity()));
+        addDrawFallback(uniforms, seenUniforms, wanted, "renderStage", UniformType.INT, ptr->MemoryUtil.memPutInt(ptr, GbufferPrograms.getCurrentPhase().ordinal()));
+        addDrawFallback(uniforms, seenUniforms, wanted, "gtextureId", UniformType.INT, ptr->MemoryUtil.memPutInt(ptr, 0));
+        addDrawFallback(uniforms, seenUniforms, wanted, "iris_currentAlphaTest", UniformType.FLOAT, ptr->MemoryUtil.memPutFloat(ptr, CapturedRenderingState.INSTANCE.getCurrentAlphaTest()));
+        addDrawFallback(uniforms, seenUniforms, wanted, "alphaTestRef", UniformType.FLOAT, ptr->MemoryUtil.memPutFloat(ptr, CapturedRenderingState.INSTANCE.getCurrentAlphaTest()));
 
         if (uniforms.size() != patch.getUniformList().length) {
-            Set<String> uniformsUnseen = new HashSet<>(List.of(patch.getUniformList()));
-            for (var uniform : uniforms) {
-                uniformsUnseen.remove(uniform.name);
-            }
-
+            Set<String> uniformsUnseen = new HashSet<>(wanted);
+            uniformsUnseen.removeAll(seenUniforms);
             Logger.error("The following uniforms could not be found: [" + uniformsUnseen.stream().sorted(String::compareToIgnoreCase).collect(Collectors.joining(","))+"]");
         }
-        //In _theory_ this should work?
         return uniforms;
+    }
+
+    private static void addDrawFallback(List<UniformWritingHolder> uniforms, Set<String> seen, Set<String> wanted, String name, UniformType type, LongConsumer writer) {
+        if (wanted.contains(name) && seen.add(name)) {
+            uniforms.add(new UniformWritingHolder(name, type, offset->ptr->writer.accept(ptr+offset)));
+        }
     }
 
     private record TextureWSampler(String name, IntSupplier texture, IntSupplier sampler) { }
@@ -471,23 +392,11 @@ public class IrisVoxyRenderPipelineData {
             }
 
             @Override
-            public boolean addDefaultSampler(TextureType type, IntSupplier texture, ValueUpdateNotifier notifier, Supplier<GlSampler> sampler, String... names) {
-                Logger.error("Unsupported default sampler");
-                return false;
-            }
-
-            @Override
-            public boolean addDynamicSampler(TextureType type, IntSupplier texture, Supplier<GlSampler> sampler, String... names) {
-                return this.addDynamicSampler(type, texture, null, sampler, names);
-            }
-
-            @Override
-            public boolean addDynamicSampler(TextureType type, IntSupplier texture, ValueUpdateNotifier notifier, Supplier<GlSampler> sampler, String... names) {
+            public boolean addTextureSampler(TextureBinding binding, boolean defaultSampler, String... names) {
                 if (!this.hasSampler(names)) return false;
-                samplerSet.add(new TextureWSampler(this.name(names), texture, sampler!=null?()->{
-                    var s = sampler.get();
-                    return s!=null?s.getId():-1;
-                }:()->-1));
+                var name = this.name(names);
+                boolean comparison = samplerDataSet.get(name).endsWith("Shadow");
+                samplerSet.add(new TextureWSampler(name, ()->IrisGlInterop.textureId(binding), ()->IrisGlInterop.samplerId(binding, comparison)));
                 return true;
             }
 
@@ -512,12 +421,17 @@ public class IrisVoxyRenderPipelineData {
             }
 
             @Override
-            public void addTextureImage(IntSupplier intSupplier, InternalTextureFormat internalTextureFormat, String s) {
+            public void addTextureImage(Supplier<GpuTextureView> texture, InternalTextureFormat format, String name) {
+
+            }
+
+            @Override
+            public void addImage(Supplier<IrisImage> image, InternalTextureFormat format, String name) {
 
             }
         };
 
-        ipipe.addGbufferOrShadowSamplers(samplerBuilder, imageBuilder, ipipe::getFlippedAfterPrepare, false, true, true, false);
+        ipipe.addGbufferOrShadowSamplers(samplerBuilder, imageBuilder, ipipe::getFlippedAfterPrepare, false, true, true, false, WorldRenderTargets.Phase.OPAQUE);
 
         //samplerSet contains our samplers
         if (samplerSet.size() != samplerNameSet.size()) {
@@ -575,7 +489,7 @@ public class IrisVoxyRenderPipelineData {
         //ssboStore.getBufferIndex()
         IntConsumer bindingFunction = base->{
             for (var binding : bindings) {
-                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, base+binding.bindingOffset, ssboStore.getBufferIndex(binding.irisIndex));
+                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, base+binding.bindingOffset, ((com.mojang.renderpearl.backend.opengl.GlBuffer) ssboStore.getBuffer(binding.irisIndex).buffer()).handle());
             }
         };
         return new SSBOSet(builder.toString(), bindingFunction);

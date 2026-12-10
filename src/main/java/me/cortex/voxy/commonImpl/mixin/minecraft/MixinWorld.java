@@ -17,6 +17,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Level.class)
 public class MixinWorld implements IWorldGetIdentifier {
     @Unique
+    private ResourceKey<Level> voxy$key;
+    @Unique
+    private ResourceKey<DimensionType> voxy$dimension;
+    @Unique
     private WorldIdentifier identifier;
 
     @Inject(method = "<init>", at = @At("RETURN"))
@@ -25,19 +29,18 @@ public class MixinWorld implements IWorldGetIdentifier {
                                        RegistryAccess registryManager,
                                        Holder<DimensionType> dimensionEntry,
                                        boolean isClient,
-                                       boolean debugWorld,
-                                       long seed,
                                        int maxChainedNeighborUpdates,
                                        CallbackInfo ci) {
-        if (key != null) {
-            this.identifier = new WorldIdentifier(key, seed, dimensionEntry == null?null:dimensionEntry.unwrapKey().orElse(null));
-        } else {
-            this.identifier = null;
-        }
+        this.voxy$key = key;
+        this.voxy$dimension = dimensionEntry == null?null:dimensionEntry.unwrapKey().orElse(null);
     }
 
     @Override
     public WorldIdentifier voxy$getIdentifier() {
+        //Lazy since the seed is no longer passed to Level (26.4) and subclass fields are not set yet at <init> RETURN
+        if (this.identifier == null && this.voxy$key != null) {
+            this.identifier = new WorldIdentifier(this.voxy$key, WorldIdentifier.biomeSeedOf((Level)(Object)this), this.voxy$dimension);
+        }
         return this.identifier;
     }
 }

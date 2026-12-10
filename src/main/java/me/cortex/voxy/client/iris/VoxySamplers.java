@@ -2,7 +2,6 @@ package me.cortex.voxy.client.iris;
 
 import net.irisshaders.iris.gl.sampler.GlSampler;
 import net.irisshaders.iris.gl.sampler.SamplerHolder;
-import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 
 public class VoxySamplers {
@@ -17,39 +16,27 @@ public class VoxySamplers {
                 translucentNames = new String[]{"vxDepthTexTrans", "dhDepthTex", "dhDepthTex0"};
             }*/
 
-            //TODO replace ()->0 with the actual depth texture id
-            samplers.addDynamicSampler(TextureType.TEXTURE_2D, () -> {
+            var opaque = new IrisGlInterop.GlTextureImage(() -> {
                 var pipeData = ((IGetIrisVoxyPipelineData)pipeline).voxy$getPipelineData();
-                if (pipeData == null) {
+                if (pipeData == null || pipeData.thePipeline == null) {
                     return 0;
                 }
-                if (pipeData.thePipeline == null) {
-                    return 0;
-                }
-
                 //In theory the first frame could be null
                 var dt = pipeData.thePipeline.fb.getDepthTex();
-                if (dt == null) {
-                    return 0;
-                }
-                return dt.id;
-            }, ()->GlSampler.MIPPED_NEAREST_NEAREST, opaqueNames);
-
-            samplers.addDynamicSampler(TextureType.TEXTURE_2D, () -> {
+                return dt == null ? 0 : dt.id;
+            });
+            var translucent = new IrisGlInterop.GlTextureImage(() -> {
                 var pipeData = ((IGetIrisVoxyPipelineData)pipeline).voxy$getPipelineData();
-                if (pipeData == null) {
-                    return 0;
-                }
-                if (pipeData.thePipeline == null) {
+                if (pipeData == null || pipeData.thePipeline == null) {
                     return 0;
                 }
                 //In theory the first frame could be null
                 var dt = pipeData.thePipeline.fbTranslucent.getDepthTex();
-                if (dt == null) {
-                    return 0;
-                }
-                return dt.id;
-            }, ()->GlSampler.MIPPED_NEAREST_NEAREST, translucentNames);
+                return dt == null ? 0 : dt.id;
+            });
+
+            samplers.addTextureSampler(new SamplerHolder.TextureBinding("voxy/depthTexOpaque", null, () -> GlSampler.MIPPED_NEAREST_NEAREST, null, () -> opaque), false, opaqueNames);
+            samplers.addTextureSampler(new SamplerHolder.TextureBinding("voxy/depthTexTrans", null, () -> GlSampler.MIPPED_NEAREST_NEAREST, null, () -> translucent), false, translucentNames);
         }
     }
 }

@@ -6,7 +6,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import me.cortex.voxy.common.Logger;
 import me.cortex.voxy.common.util.ThreadUtils;
 import org.lwjgl.system.Platform;
-import oshi.SystemInfo;
+import oshi.spi.SystemInfoFactory;
 
 import java.util.Arrays;
 import java.util.Random;
@@ -76,7 +76,7 @@ public class CpuLayout {
     }
 
     private static Core[] generateCoreLayoutLinux() {
-        var processor = new SystemInfo().getHardware().getProcessor();
+        var processor = SystemInfoFactory.create().getHardware().getProcessor();
         Int2ObjectOpenHashMap<Affinity> affinityMsk = new Int2ObjectOpenHashMap<>();
         for (var thread : processor.getLogicalProcessors()) {
             var aff = affinityMsk.getOrDefault(thread.getPhysicalProcessorNumber(), new Affinity(0, (short) thread.getProcessorGroup()));
