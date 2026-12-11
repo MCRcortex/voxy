@@ -376,8 +376,10 @@ public class ModelFactory {
             int Y = ((this.modelId>>8)&0xFF) * MODEL_TEXTURE_SIZE*2;
 
             long cAddr = this.texture.address;
+            int fmt = atlas.getPixelTransferFormat();
+            int dtype = atlas.getPixelDataFormat();
             for (int lvl = 0; lvl < (this.hasMips?LAYERS:1); lvl++) {
-                nglTextureSubImage2D(atlas.id, lvl, X >> lvl, Y >> lvl, (MODEL_TEXTURE_SIZE*3) >> lvl, (MODEL_TEXTURE_SIZE*2) >> lvl, GL_RGBA, GL_UNSIGNED_BYTE, cAddr);
+                nglTextureSubImage2D(atlas.id, lvl, X >> lvl, Y >> lvl, (MODEL_TEXTURE_SIZE*3) >> lvl, (MODEL_TEXTURE_SIZE*2) >> lvl, fmt, dtype, cAddr);
                 cAddr += (MODEL_TEXTURE_SIZE*MODEL_TEXTURE_SIZE*3*2*4)>>(lvl<<1);
             }
 
@@ -537,6 +539,7 @@ public class ModelFactory {
         //TODO: FIXME faces that have the same "alignment depth" e.g. (sizes[0]+sizes[1])~=1 can be merged into a double faced single quad
 
         //TODO: add a bunch of control config options for overriding/setting options of metadata for each face of each type
+        int injectTintBitMask = 0;
         for (int face = 5; face != -1; face--) {//In reverse order to make indexing into the metadata long easier
             long faceUploadPtr = uploadPtr + 4L * face;//Each face gets 4 bytes worth of data
             metadata <<= 8;
@@ -615,6 +618,7 @@ public class ModelFactory {
                 int tintState = TextureUtils.computeFaceTint(textureData[face], checkMode);
                 if (tintState == 2) {//Partial tint
                     faceModelData |= 1<<24;
+                    injectTintBitMask |= 1<<face;
                 } else if (tintState == 3) {//Full tint
                     faceModelData |= 2<<24;
                 }
@@ -679,13 +683,17 @@ public class ModelFactory {
         } uploadPtr += 4;
 
 
+
         //Note: if the layer isSolid then need to fill all the points in the texture where alpha == 0 with the average colour
         // of the surrounding blocks but only within the computed face size bounds
 
         //TODO callback to inject extra data into the model data
 
         if (uploadResult.hasMips)
-            MipGen.putTextures(darkenedTinting, textureData, uploadResult.texture);
+            MipGen.putTextures(darkenedTinting, textureData, injectTintBitMask, uploadResult.texture);
+        else
+            MipGen.putTexturesNoMip(textureData, uploadResult.texture);
+
 
         //glGenerateTextureMipmap(this.textures.id);
 

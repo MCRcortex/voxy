@@ -14,6 +14,7 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -54,9 +55,9 @@ public abstract class MixinClientLevel {
 
         //TODO: is this _really_ needed, we should have enough processing power to not need todo it if its only a
         // block removal
-        if (!updated.isAir()) return;
         if (VoxyCommon.getInstance()==null) return;
         if (!VoxyConfig.CONFIG.ingestEnabled) return;//Only ingest if setting enabled
+        if (updated.getRenderShape() != RenderShape.INVISIBLE) return;
 
         var self = (Level)(Object)this;
         var wi = WorldIdentifier.of(self);
