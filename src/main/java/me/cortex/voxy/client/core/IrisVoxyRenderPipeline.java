@@ -11,6 +11,7 @@ import me.cortex.voxy.client.core.rendering.section.backend.AbstractSectionRende
 import me.cortex.voxy.client.core.rendering.util.DepthFramebuffer;
 import me.cortex.voxy.client.core.rendering.util.UploadStream;
 import me.cortex.voxy.client.iris.IrisVoxyRenderPipelineData;
+import me.cortex.voxy.client.iris.VoxyDepthMirror;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL30;
@@ -35,6 +36,10 @@ public class IrisVoxyRenderPipeline extends AbstractRenderPipeline {
     private final FullscreenBlit shaderDepthHackFixTransformBlit;
 
     private final GlBuffer shaderUniforms;
+
+    //RenderPearl copies of the voxy depth buffers, Iris 1.12 can only sample RenderPearl textures in shader pack passes
+    public final VoxyDepthMirror opaqueDepthMirror = new VoxyDepthMirror("Voxy depth / Opaque");
+    public final VoxyDepthMirror translucentDepthMirror = new VoxyDepthMirror("Voxy depth / Translucent");
 
     public IrisVoxyRenderPipeline(RenderProperties properties, IrisVoxyRenderPipelineData data, AsyncNodeManager nodeManager, NodeCleaner nodeCleaner, HierarchicalOcclusionTraverser traversal, BooleanSupplier frexSupplier) {
         super(properties, nodeManager, nodeCleaner, traversal, frexSupplier, data.shouldDeferTranslucency());
@@ -93,6 +98,8 @@ public class IrisVoxyRenderPipeline extends AbstractRenderPipeline {
 
         this.depthBlit.delete();
         this.fbTranslucent.free();
+        this.opaqueDepthMirror.free();
+        this.translucentDepthMirror.free();
 
         if (this.shaderDepthHackFixTransformBlit != null) {
             this.shaderDepthHackFixTransformBlit.delete();
@@ -163,10 +170,15 @@ public class IrisVoxyRenderPipeline extends AbstractRenderPipeline {
             msk |= GL_COLOR_BUFFER_BIT;
         }
         glBlitNamedFramebuffer(this.fb.framebuffer.id, this.fbTranslucent.framebuffer.id, 0,0, viewport.width, viewport.height, 0,0, viewport.width, viewport.height, msk, GL_NEAREST);
+
+        //Opaque depth is final at this point
+        this.opaqueDepthMirror.copyFrom(this.fb.getDepthTex());
     }
 
     @Override
     protected void finish(Viewport<?> viewport, int sourceDepthTexture, int outputFramebuffer, int srcWidth, int srcHeight) {
+        this.translucentDepthMirror.copyFrom(this.fbTranslucent.getDepthTex());
+
         if (this.data.renderToVanillaDepth) {
             //We can only depthblit out if destination size is the same, if they arnt, force them tobe
             boolean mustFiddledViewport = srcWidth != viewport.width  || srcHeight != viewport.height;
