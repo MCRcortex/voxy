@@ -6,7 +6,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import me.cortex.voxy.common.Logger;
 import me.cortex.voxy.common.util.ThreadUtils;
 import org.lwjgl.system.Platform;
-import oshi.SystemInfo;
+import oshi.ffm.SystemInfo;//Minecraft 26.4 ships OSHI 7 (FFM based) instead of OSHI 6
 
 import java.util.Arrays;
 import java.util.Random;
