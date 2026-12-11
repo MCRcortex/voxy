@@ -4,6 +4,7 @@
   "plugin": "me.cortex.voxy.common.MixinConfig",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "minecraft.FrontendGpuDeviceAccessor",
     "flashback.MixinFlashbackMeta",
     "flashback.MixinFlashbackRecorder",
     "iris.DepthTransformerAccessor",
@@ -18,6 +19,7 @@
     "iris.MixinStandardMacros",
     "minecraft.MixinClientChunkCache",
     "minecraft.MixinClientLevel",
+    "minecraft.MixinDebugScreenEntries",
     "minecraft.MixinDebugScreenEntryList",
     "minecraft.MixinFogRenderer",
     "minecraft.MixinLevelExtractor",
