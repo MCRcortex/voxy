@@ -1,8 +1,8 @@
 package me.cortex.voxy.client.core.model.bakery;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.SectionBufferBuilder;
 import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 import me.cortex.voxy.client.core.model.ModelFactory;
 import me.cortex.voxy.common.util.UnsafeUtil;
 import net.minecraft.client.Minecraft;
@@ -10,6 +10,8 @@ import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
@@ -57,7 +59,7 @@ public class SoftwareModelTextureBakery {
     }
 
     public void setupTexture() {
-        var tex = Minecraft.getInstance().getTextureManager().getTexture(Identifier.fromNamespaceAndPath("minecraft", "textures/atlas/blocks.png")).getTexture();
+        var tex = ((TextureResources)(Minecraft.getInstance().getTextureManager().getTexture(Identifier.fromNamespaceAndPath("minecraft", "textures/atlas/blocks.png")))).texture();
         if (tex.getFormat() != GpuFormat.RGBA8_UNORM) {
             throw new IllegalStateException("Block atlas not rgba8: " + tex.getFormat());
         }
@@ -79,7 +81,7 @@ public class SoftwareModelTextureBakery {
         glPixelStorei(GL_PACK_SKIP_ROWS, 0);
         glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
         glPixelStorei(GL_PACK_ALIGNMENT, 4);
-        glGetTextureImage(((GlTexture) tex).glId(), 0, GL_RGBA, GL_UNSIGNED_BYTE, texture);
+        glGetTextureImage(((com.mojang.renderpearl.backend.opengl.GlTexture)tex).glId(), 0, GL_RGBA, GL_UNSIGNED_BYTE, texture);
         this.rasterizer.setSamplerTexture(texture, width, height);
     }
 
@@ -107,6 +109,36 @@ public class SoftwareModelTextureBakery {
 
 
     private void bakeFluidState(BlockState state, int face) {
+        FluidRenderer.Output output = (layer, x, y, z, quad, color, brightness, lightCoords) -> {
+            ReuseVertexConsumer consumer = null;
+            if (layer == ChunkSectionLayer.TRANSLUCENT) consumer = this.translucentVC;
+            else {
+                if (layer == ChunkSectionLayer.CUTOUT) {
+                    this.opaqueVC.setDefaultMeta(this.opaqueVC.getDefaultMeta()|1);//set discard
+                } else {
+                    this.opaqueVC.setDefaultMeta(this.opaqueVC.getDefaultMeta()&~1);//remove discard
+                }
+                consumer = this.opaqueVC;
+            }
+            /*
+            int brightnessPacked = brightness << 24 | brightness << 16 | brightness << 8 | brightness;
+            long lightPackedRG8 = (lightCoords & 0xFF | lightCoords >>> 8 & 0xFF00) & 65535;
+            long lightCoordsPacked = lightPackedRG8 << 48 | lightPackedRG8 << 32 | lightPackedRG8 << 16 | lightPackedRG8;
+            consumer.quad(quad, x, y, z, color, brightnessPacked, lightCoordsPacked);*/
+
+            //inject offset into a "cloned" quad
+            var newQuad = new BakedQuad(quad.position0().add(x,y,z,new Vector3f()),
+                    quad.position1().add(x,y,z,new Vector3f()),
+                    quad.position2().add(x,y,z,new Vector3f()),
+                    quad.position3().add(x,y,z,new Vector3f()),
+                    quad.packedUV0(),
+                    quad.packedUV1(),
+                    quad.packedUV2(),
+                    quad.packedUV3(),
+                    quad.direction(),
+                    quad.materialInfo());
+            consumer.quad(newQuad);
+        };
         this.fr.tesselate(new BlockAndTintGetter() {
             @Override
             public LevelLightEngine getLightEngine() {
@@ -175,15 +207,7 @@ public class SoftwareModelTextureBakery {
             public int getMinY() {
                 return 0;
             }
-        }, BlockPos.ZERO, layer->{
-            if (layer == ChunkSectionLayer.TRANSLUCENT) return this.translucentVC;
-            if (layer == ChunkSectionLayer.CUTOUT) {
-                this.opaqueVC.setDefaultMeta(this.opaqueVC.getDefaultMeta()|1);//set discard
-            } else {
-                this.opaqueVC.setDefaultMeta(this.opaqueVC.getDefaultMeta()&~1);//remove discard
-            }
-            return this.opaqueVC;
-        }, state, state.getFluidState());
+        }, BlockPos.ZERO, output, state, state.getFluidState());
         this.translucentVC.setDefaultMeta(0);//Reset default meta
         this.opaqueVC.setDefaultMeta(0);//Reset default meta
     }

@@ -2,8 +2,9 @@ accessWidener v1 official
 
 accessible class net/minecraft/client/multiplayer/ClientChunkCache$Storage
 accessible class com/mojang/renderpearl/backend/opengl/GlDebug$LogEntry
-
+accessible class com/mojang/renderpearl/backend/opengl/GlTexture
 accessible class com/mojang/renderpearl/backend/opengl/GlRenderPass
+accessible class com/mojang/renderpearl/backend/opengl/GlDevice
 
 accessible field com/mojang/renderpearl/backend/opengl/GlBuffer handle I
 accessible field net/minecraft/client/renderer/texture/TextureAtlas maxMipLevel I
