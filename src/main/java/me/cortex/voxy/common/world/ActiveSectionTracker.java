@@ -245,43 +245,20 @@ public final class ActiveSectionTracker {
             lock.unlockWrite(stamp);
             return;
         }
-        boolean shouldRetryExit = false;
         {
             VarHandle.loadLoadFence();
             if (this.engine != null && section.shouldSave()) {//Last call for saving
-                if (section.tryAcquire()) {
-                    if (!this.engine.saveSection(section, true, true)) {//not allowed to block as we are in a lock
-                        //We didnt enqueue the save here, so we must unload
-                        // but unload in a recursive
-                        //VarHandle.fullFence();
-                        //shouldRetryExit |= section.getRefCount()!=1;//if we arnt the only ref
-                        //VarHandle.fullFence();
-                        //shouldRetryExit |= section.isDirty;//or if the section is now dirty, note this must go AFTER the ref check, since you can only mark live sections as dirty
-
-                        shouldRetryExit |= true;//Always force retry when/if we hit this case
-                        section.release(false, hints);//Special, we cannot unload here else we deadlock
-                        //we can do a no-unload since we are guarenteed to retry
-                    }
-
-
-                    //NOTE: think have since fixed this issue
-                    //In theory there can be a race condition here, where if this thread is paused
-                    // the save queue fully finishes, the state is dirty == false inSaveQueue == false
-                    // but the acquire count is at least 1
-                    //if another thread marks this chunk as dirty (it would have acquired it after the inital `section.getRefCount() != 0`
-                    // return check) and releases it, since the acquire count is still 1 (acquired here)
-                    // then it doesnt trigger a save attempt but the dirty flag is set
-                    //then this code continues and it causes badness cause its now in an invalid state
-                } else {
+                if (!section.tryAcquire()) {
+                    lock.unlockWrite(stamp);
                     throw new IllegalStateException("Section was dirty but is also unloaded, this is very bad");
                 }
-            }
-
-            //This is a painful case, we need to abort here if there was a funky thing that happened
-            if (shouldRetryExit) {
                 lock.unlockWrite(stamp);
-                //retry
-                this.tryUnload(section, hints);
+
+                // The saver owns the reference on success. It may already have released it
+                // and another writer may have dirtied the section again before we return.
+                if (!this.engine.saveSection(section, true, true)) {
+                    section.release(true, hints);
+                }
                 return;
             }
 
