@@ -3,6 +3,7 @@ package me.cortex.voxy.client;
 import me.cortex.voxy.client.core.IVoxyRenderSystemHolder;
 import me.cortex.voxy.client.core.VoxyRenderSystem;
 import me.cortex.voxy.commonImpl.VoxyCommon;
+import net.minecraft.client.gui.components.debug.DebugGroup;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
 import net.minecraft.resources.Identifier;
@@ -14,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class VoxyDebugScreenEntry implements DebugScreenEntry {
+    private static final DebugGroup VOXY_INSTANCE_DEBUG_GROUP = DebugGroup.Builder.titled("Voxy instance debug").build();
+    private static final DebugGroup VOXY_RENDER_DEBUG_GROUP = DebugGroup.Builder.titled("Voxy render debug").build();
     @Override
     public void display(DebugScreenDisplayer lines, @Nullable Level world, @Nullable LevelChunk clientChunk, @Nullable LevelChunk chunk) {
         if (!VoxyCommon.isAvailable()) {
@@ -30,12 +33,12 @@ public class VoxyDebugScreenEntry implements DebugScreenEntry {
         //lines.addLineToSection();
         List<String> instanceLines = new ArrayList<>();
         instance.addDebug(instanceLines);
-        lines.addToGroup(Identifier.fromNamespaceAndPath("voxy", "instance_debug"), instanceLines);
+        lines.addToGroup(VOXY_INSTANCE_DEBUG_GROUP, instanceLines);
 
         if (vrs != null) {
             List<String> renderLines = new ArrayList<>();
             vrs.addDebugInfo(renderLines);
-            lines.addToGroup(Identifier.fromNamespaceAndPath("voxy", "render_debug"), renderLines);
+            lines.addToGroup(VOXY_RENDER_DEBUG_GROUP, renderLines);
         }
     }
 

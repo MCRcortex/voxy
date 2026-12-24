@@ -1,5 +1,6 @@
 package me.cortex.voxy.client;
 
+import com.google.common.base.CharMatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -15,7 +16,6 @@ import me.cortex.voxy.commonImpl.importers.WorldImporter;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
@@ -210,7 +210,8 @@ public class VoxyCommands {
                 if (wn.equals(remaining)) {
                     continue;
                 }
-                if (SharedSuggestionProvider.matchesSubStr(remaining, wn) || SharedSuggestionProvider.matchesSubStr(remaining, '"'+wn)) {
+
+                if (matchesSubStr(remaining, wn) || matchesSubStr(remaining, '"'+wn)) {
                     wn = str+wn + "/";
                     sb.suggest(StringArgumentType.escapeIfRequired(wn));
                 }
@@ -218,6 +219,22 @@ public class VoxyCommands {
         } catch (IOException e) {}
 
         return sb.buildFuture();
+    }
+
+    private static final CharMatcher MATCH_SPLITTER = CharMatcher.anyOf("._/");
+    private static boolean matchesSubStr(final String pattern, final String input) {
+        int index = 0;
+
+        while (!input.startsWith(pattern, index)) {
+            int indexOfSplitter = MATCH_SPLITTER.indexIn(input, index);
+            if (indexOfSplitter < 0) {
+                return false;
+            }
+
+            index = indexOfSplitter + 1;
+        }
+
+        return true;
     }
 
 
