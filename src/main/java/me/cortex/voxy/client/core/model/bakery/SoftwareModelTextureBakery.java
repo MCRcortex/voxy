@@ -137,6 +137,7 @@ public class SoftwareModelTextureBakery {
                     quad.packedUV3(),
                     quad.direction(),
                     quad.materialInfo());
+
             consumer.quad(newQuad);
         };
         this.fr.tesselate(new BlockAndTintGetter() {
@@ -159,7 +160,6 @@ public class SoftwareModelTextureBakery {
             public int getBlockTint(BlockPos pos, ColorResolver colorResolver) {
                 //This is such a stupid and bad hack, we can inject tinting state here since this is called
                 // before the quad is added
-                //TODO: need to make a quad once tinting thing
                 translucentVC.setDefaultMeta(translucentVC.getDefaultMeta()|4);//Tinting
                 opaqueVC.setDefaultMeta(opaqueVC.getDefaultMeta()|4);//Tinting
                 return -1;
