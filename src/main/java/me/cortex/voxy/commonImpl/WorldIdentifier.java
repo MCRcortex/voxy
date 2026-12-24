@@ -14,6 +14,7 @@ import net.minecraft.world.level.dimension.DimensionType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.security.MessageDigest;
@@ -23,20 +24,18 @@ public class WorldIdentifier {
     private static final ResourceKey<DimensionType> NULL_DIM_KEY = ResourceKey.create(Registries.DIMENSION_TYPE, Identifier.parse("voxy:null_dimension_id"));
 
     public final ResourceKey<Level> key;
-    public final long biomeSeed;
     public final ResourceKey<DimensionType> dimension;//Maybe?
     private final transient long hashCode;
     @Nullable transient WeakReference<WorldEngine> cachedEngineObject;
 
-    public WorldIdentifier(@NotNull ResourceKey<Level> key, long biomeSeed, @Nullable ResourceKey<DimensionType> dimension) {
+    public WorldIdentifier(@NotNull ResourceKey<Level> key, @Nullable ResourceKey<DimensionType> dimension) {
         if (key == null) {
             throw new IllegalStateException("Key cannot be null");
         }
         dimension = dimension==null?NULL_DIM_KEY:dimension;
         this.key = key;
-        this.biomeSeed = biomeSeed;
         this.dimension = dimension;
-        this.hashCode = mixStafford13(registryKeyHashCode(key))^mixStafford13(registryKeyHashCode(dimension))^mixStafford13(biomeSeed);
+        this.hashCode = mixStafford13(registryKeyHashCode(key))^mixStafford13(registryKeyHashCode(dimension));
     }
 
     @Override
@@ -48,7 +47,6 @@ public class WorldIdentifier {
     public boolean equals(Object obj) {
         if (obj instanceof WorldIdentifier other) {
             return other.hashCode == this.hashCode &&
-                    other.biomeSeed == this.biomeSeed &&
                     equal(other.key, this.key) &&//other.key.equals(this.key) &&
                     equal(other.dimension, this.dimension)//other.dimension.equals(this.dimension)
                     ;
@@ -150,20 +148,27 @@ public class WorldIdentifier {
         return getWorldId(this);
     }
 
+    private static String idToFSString(Identifier id) {
+        return id.toShortString().replaceAll(":","_").replaceAll("/",".").replaceAll("\\\\",".");
+    }
+
+    public String getDim() {
+        return idToFSString(this.dimension.identifier());
+    }
+
+    public String getKey() {
+        return idToFSString(this.key.identifier());
+    }
+
     public static String getWorldId(WorldIdentifier identifier) {
-        String data = identifier.biomeSeed + identifier.key.toString();
-        try {
-            return bytesToHex(MessageDigest.getInstance("SHA-256").digest(data.getBytes())).substring(0, 32);
-        } catch (
-                NoSuchAlgorithmException e) {
-            throw new RuntimeException(e);
-        }
+        return identifier.getDim()+File.separator+identifier.getKey();
     }
 
     @Override
     public String toString() {
-        return "WorldIdentifier[" + this.key.identifier().toString() + ", " + this.biomeSeed + ", " + this.dimension.identifier().toString() + ']';
+        return "WorldIdentifier[" + this.key.identifier().toString() + ", " + this.dimension.identifier().toString() + ']';
     }
+
 
     public static class GsonAdapter extends TypeAdapter<WorldIdentifier> {
         public static final GsonAdapter INSTANCE = new GsonAdapter();
@@ -176,9 +181,6 @@ public class WorldIdentifier {
 
             writer.name("key");
             writer.value(identifier.key.identifier().toString());
-
-            writer.name("biomeSeed");
-            writer.value(identifier.biomeSeed);
 
             writer.name("dimension");
             writer.value(identifier.dimension.identifier().toString());
@@ -193,12 +195,11 @@ public class WorldIdentifier {
             var obj = GSON.getAdapter(JsonElement.class).read(reader).getAsJsonObject();
 
             var sKey = obj.getAsJsonPrimitive("key").getAsString();
-            long biomeSeed = obj.getAsJsonPrimitive("biomeSeed").getAsLong();
             var sDim = obj.getAsJsonPrimitive("dimension").getAsString();
 
             var key = ResourceKey.create(Registries.DIMENSION, Identifier.parse(sKey));
             var dim = ResourceKey.create(Registries.DIMENSION_TYPE, Identifier.parse(sDim));
-            return new WorldIdentifier(key, biomeSeed, dim);
+            return new WorldIdentifier(key, dim);
         }
     }
 }

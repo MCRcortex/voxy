@@ -22,7 +22,7 @@ public class MixinWorld implements IWorldGetIdentifier {
     @Inject(method = "<init>", at = @At("RETURN"))
     private void voxy$injectIdentifier(final WritableLevelData levelData, final ResourceKey<Level> key, final RegistryAccess registryAccess, final Holder<DimensionType> dimensionEntry, final boolean isClientSide, final int maxChainedNeighborUpdates, CallbackInfo ci) {
         if (key != null) {
-            this.identifier = new WorldIdentifier(key, 0, dimensionEntry == null?null:dimensionEntry.unwrapKey().orElse(null));
+            this.identifier = new WorldIdentifier(key, dimensionEntry == null?null:dimensionEntry.unwrapKey().orElse(null));
         } else {
             this.identifier = null;
         }
