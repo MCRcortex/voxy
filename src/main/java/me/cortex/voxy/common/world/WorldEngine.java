@@ -90,22 +90,22 @@ public final class WorldEngine {
     //TODO: Fixme/optimize, cause as the lvl gets higher, the size of x,y,z gets smaller so i can dynamically compact the format
     // depending on the lvl, which should optimize colisions and whatnot
     public static long getWorldSectionId(int lvl, int x, int y, int z) {
-        return ((long)lvl<<60)|((long)(y&0xFF)<<52)|((long)(z&((1<<24)-1))<<28)|((long)(x&((1<<24)-1))<<4);//NOTE: 4 bits spare for whatever
+        return ((long)lvl<<60)|((long)(y&0xFFF)<<48)|((long)(z&((1<<24)-1))<<24)|((long)(x&((1<<24)-1)));//NOTE: 4 bits spare for whatever
     }
 
     public static int getLevel(long id) {
         return (int) ((id>>60)&0xf);
     }
     public static int getX(long id) {
-        return (int) ((id<<36)>>40);
+        return (int) ((id<<40)>>40);
     }
 
     public static int getY(long id) {
-        return (int) ((id<<4)>>56);
+        return (int) ((id<<4)>>52);
     }
 
     public static int getZ(long id) {
-        return (int) ((id<<12)>>40);
+        return (int) ((id<<16)>>40);
     }
 
     public static String pprintPos(long pos) {

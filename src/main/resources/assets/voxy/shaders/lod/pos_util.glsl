@@ -6,10 +6,10 @@ uint getLoDLevel(uvec2 packedPos) {
 }
 
 ivec3 getLoDPosition(uvec2 packedPos) {
-    int y = ((int(packedPos.x)<<4)>>24);
-    int x = (int(packedPos.y)<<4)>>8;
-    int z = int((packedPos.x&((1u<<20)-1))<<4);
-    z |= int(packedPos.y>>28);
+    int y = ((int(packedPos.x)<<4)>>20);
+    int x = (int(packedPos.y)<<8)>>8;
+    int z = int((packedPos.x&((1u<<16)-1))<<8);
+    z |= int(packedPos.y>>24);
     z <<= 8;
     z >>= 8;
     return ivec3(x,y,z);
