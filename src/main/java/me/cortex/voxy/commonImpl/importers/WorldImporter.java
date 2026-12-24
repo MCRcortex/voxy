@@ -468,15 +468,15 @@ public class WorldImporter implements IDataImporter {
         }
 
 
-        if (!chunk.contains("Status")) {
+        if (!chunk.contains("status")) {
             //Its not real so decrement the chunk
             this.totalChunks.decrementAndGet();
             return;
         }
 
         //Dont process non full chunk sections
-        var status = ChunkStatus.byName(chunk.getStringOr("Status", null));
-        if (status != ChunkStatus.FULL && status != ChunkStatus.EMPTY) {//We also import empty since they are from data upgrade
+        var status = ChunkStatus.byName(chunk.getStringOr("status", null));
+        if (status != ChunkStatus.FULL && status != ChunkStatus.EMPTY && status != ChunkStatus.NOISE_BIOMES) {//We also import empty since they are from data upgrade
             this.totalChunks.decrementAndGet();
             return;
         }
