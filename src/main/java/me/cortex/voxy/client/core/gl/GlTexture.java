@@ -1,5 +1,6 @@
 package me.cortex.voxy.client.core.gl;
 
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import me.cortex.voxy.common.util.TrackedObject;
 
 import static org.lwjgl.opengl.GL11.GL_RGBA8;
@@ -74,7 +75,7 @@ public class GlTexture extends TrackedObject {
         COUNT--;
         this.hasAllocated = false;
         super.free0();
-        glDeleteTextures(this.id);
+        GlStateManager._deleteTexture(this.id);
     }
 
     public GlTexture name(String name) {
