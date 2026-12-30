@@ -1,6 +1,7 @@
 package me.cortex.voxy.common.voxelization;
 
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import me.cortex.voxy.common.util.Pair;
 import me.cortex.voxy.common.world.other.Mapper;
 import net.caffeinemc.mods.lithium.common.world.chunk.LithiumHashPalette;
 import net.fabricmc.loader.api.FabricLoader;
@@ -17,12 +18,11 @@ public class WorldConversionFactory {
     private static final boolean LITHIUM_INSTALLED = FabricLoader.getInstance().isModLoaded("lithium");
 
     private static final class Cache {
-        private final int[] biomeCache = new int[4*4*4];
-        private final WeakHashMap<Mapper, Reference2IntOpenHashMap<BlockState>> localMapping = new WeakHashMap<>();
+        private final WeakHashMap<Mapper, Pair<Reference2IntOpenHashMap<BlockState>, Reference2IntOpenHashMap<Holder<Biome>>>> localMapping = new WeakHashMap<>();
         private int[] paletteCache = new int[1024];
-        private final long[] zoomCellCache = new long[5*5*5];
-        private Reference2IntOpenHashMap<BlockState> getLocalMapping(Mapper mapper) {
-            return this.localMapping.computeIfAbsent(mapper, (a_)->new Reference2IntOpenHashMap<>());
+        //private final int[] biomePaletteCache = new int[256];//if there are more then 256 biomes in 1 chunk section... well.. just no
+        private Pair<Reference2IntOpenHashMap<BlockState>, Reference2IntOpenHashMap<Holder<Biome>>> getLocalMapping(Mapper mapper) {
+            return this.localMapping.computeIfAbsent(mapper, (a_)->new Pair<>(new Reference2IntOpenHashMap<>(), new Reference2IntOpenHashMap<>(64)));
         }
         private int[] getPaletteCache(int size) {
             if (this.paletteCache.length < size) {
@@ -54,6 +54,7 @@ public class WorldConversionFactory {
         }
         return false;
     }
+
     private static int setupLocalPalette(Palette<BlockState> vp, Reference2IntOpenHashMap<BlockState> blockCache, Mapper mapper, int[] pc) {
         int c = vp.getSize();
         if (vp instanceof LinearPalette<BlockState>) {
@@ -109,25 +110,13 @@ public class WorldConversionFactory {
     public static VoxelizedSection convert(VoxelizedSection section,
                                            Mapper stateMapper,
                                            PalettedContainer<BlockState> blockContainer,
-                                           PalettedContainerRO<Holder<Biome>> biomeContainer,
+                                           PalettedContainerRO<Holder<Biome>> _biomeContainer,
                                            ILightingSupplier lightSupplier) {
-        return convert(section, stateMapper, blockContainer, biomeContainer, lightSupplier, false, 0);
-    }
-
-    public static VoxelizedSection convert(VoxelizedSection section,
-                                           Mapper stateMapper,
-                                           PalettedContainer<BlockState> blockContainer,
-                                           PalettedContainerRO<Holder<Biome>> biomeContainer,
-                                           ILightingSupplier lightSupplier,
-                                           boolean shouldZoom,
-                                           long zoomSeed) {
         //Cheat by creating a local pallet then read the data directly
         var cache = THREAD_LOCAL.get();
-        var blockCache = cache.getLocalMapping(stateMapper);
+        var mappingCache = cache.getLocalMapping(stateMapper);
 
-        var biomes = cache.biomeCache;
         var data = section.section;
-        var zoomCells = cache.zoomCellCache;
 
         var vp = blockContainer.data.palette;
         var pc = cache.getPaletteCache(vp.getSize());
@@ -138,30 +127,32 @@ public class WorldConversionFactory {
             bps = _bps;
             pcc = bps.getSize();
         } else {
-            pcc = setupLocalPalette(vp, blockCache, stateMapper, pc);
+            pcc = setupLocalPalette(vp, mappingCache.left(), stateMapper, pc);
             pcc = Math.max(0,pcc-1);
         }
 
-        {
-            int i = 0;
-            int inital = -1;
-            for (int y = 0; y < 4; y++) {
-                for (int z = 0; z < 4; z++) {
-                    for (int x = 0; x < 4; x++) {
-                        int bid = stateMapper.getIdForBiome(biomeContainer.get(x, y, z));
-                        biomes[i++] = bid;
-                        if (inital==-1) inital = bid;
-                        shouldZoom &= inital == bid;//Evil hacky trick, we only need to zoom if on a biome boarder
-                    }
-                }
-            }
+        if (_biomeContainer.bitsPerEntry() == 0) {
+            var biome = stateMapper.getIdForBiome(_biomeContainer.get(0,0,0));
+            singleBiomeFastPath(biome, section, blockContainer, bps, pc, pcc, stateMapper, lightSupplier);
 
-            if (shouldZoom) {
-                computeZoomCells(biomes, zoomSeed, zoomCells);
+        } else {
+            if (!(_biomeContainer instanceof PalettedContainer<Holder<Biome>>)) {
+                throw new IllegalArgumentException("Biome must be a grounded pallete type and not RO");
+            }
+            var biomeContainer = (PalettedContainer<Holder<Biome>>) _biomeContainer;
+            if (biomeContainer.data.storage instanceof ZeroBitStorage) {
+                //Dont think this is possible to ever hit?
+                var biome = biomeContainer.data.palette.valueFor(0);
+                singleBiomeFastPath(stateMapper.getIdForBiome(biome), section, blockContainer, bps, pc, pcc, stateMapper, lightSupplier);
+            } else {
+                multiBiomeSlowPath(biomeContainer, mappingCache.right(), section, blockContainer, bps, pc, pcc, stateMapper, lightSupplier);
             }
         }
+        return section;
+    }
 
-
+    private static void multiBiomeSlowPath(PalettedContainerRO<Holder<Biome>> biomeContainer, Reference2IntOpenHashMap<Holder<Biome>> bCache, VoxelizedSection section, PalettedContainer<BlockState> blockContainer, GlobalPalette<BlockState> bps, int[] pc, int pcc, Mapper stateMapper, ILightingSupplier lightSupplier) {
+        var data = section.section;
         int nonZeroCnt = 0;
         if (blockContainer.data.storage instanceof SimpleBitStorage bStor) {
             var bDat = bStor.getRaw();
@@ -188,7 +179,13 @@ public class WorldConversionFactory {
 
                 byte light = lightSupplier.supply(i&0xF, (i>>8)&0xF, (i>>4)&0xF);
                 nonZeroCnt += (bId != 0)?1:0;
-                data[i] = Mapper.composeMappingId(light, bId, biomes[Integer.compress(i,0b1100_1100_1100)]);
+                var bh = biomeContainer.get(i&0xF, (i>>8)&0xF, (i>>4)&0xF);
+                var biome = bCache.getOrDefault(bh, -1);
+                if (biome == -1) {
+                    biome = stateMapper.getIdForBiome(bh);
+                    bCache.put(bh, biome);
+                }
+                data[i] = Mapper.composeMappingId(light, bId, biome);
             }
         } else {
             if (!(blockContainer.data.storage instanceof ZeroBitStorage)) {
@@ -203,23 +200,67 @@ public class WorldConversionFactory {
                 nonZeroCnt = 4096;
                 for (int i = 0; i <= 0xFFF; i++) {
                     byte light = lightSupplier.supply(i&0xF, (i>>8)&0xF, (i>>4)&0xF);
-                    data[i] = Mapper.composeMappingId(light, bId, biomes[Integer.compress(i,0b1100_1100_1100)]);
+                    var bh = biomeContainer.get(i&0xF, (i>>8)&0xF, (i>>4)&0xF);
+                    var biome = bCache.getOrDefault(bh, -1);
+                    if (biome == -1) {
+                        biome = stateMapper.getIdForBiome(bh);
+                        bCache.put(bh, biome);
+                    }
+                    data[i] = Mapper.composeMappingId(light, bId, biome);
                 }
             }
         }
         section.lvl0NonAirCount = nonZeroCnt;
-        return section;
     }
 
+    private static void singleBiomeFastPath(int biome, VoxelizedSection section, PalettedContainer<BlockState> blockContainer, GlobalPalette<BlockState> bps, int[] pc, int pcc, Mapper stateMapper, ILightingSupplier lightSupplier) {
+        var data = section.section;
+        int nonZeroCnt = 0;
+        if (blockContainer.data.storage instanceof SimpleBitStorage bStor) {
+            var bDat = bStor.getRaw();
+            int iterPerLong = (64 / bStor.getBits()) - 1;
 
-    private static void computeZoomCells(int[] biomes, long zoomSeed, long[] zoomInfo) {
-        for (int cy = 0; cy<4; cy++) {
-            for (int cz = 0; cz<4; cz++) {
-                for (int cx = 0; cx<4; cx++) {
+            int MSK = (1 << bStor.getBits()) - 1;
+            int eBits = bStor.getBits();
 
+            long sample = 0;
+            int c = 0;
+            int dec = 0;
+            for (int i = 0; i <= 0xFFF; i++) {
+                if (dec-- == 0) {
+                    sample = bDat[c++];
+                    dec = iterPerLong;
+                }
+                int bId;
+                if (bps == null) {
+                    bId = pc[Math.min((int) (sample & MSK), pcc)];
+                } else {
+                    bId = stateMapper.getIdForBlockState(bps.valueFor((int) (sample&MSK)));
+                }
+                sample >>>= eBits;
+
+                byte light = lightSupplier.supply(i&0xF, (i>>8)&0xF, (i>>4)&0xF);
+                nonZeroCnt += (bId != 0)?1:0;
+                data[i] = Mapper.composeMappingId(light, bId, biome);
+            }
+        } else {
+            if (!(blockContainer.data.storage instanceof ZeroBitStorage)) {
+                throw new IllegalStateException();
+            }
+            int bId = pc[0];
+            if (bId == 0) {//Its air
+                for (int i = 0; i <= 0xFFF; i++) {
+                    data[i] = Mapper.airWithLight(lightSupplier.supply(i&0xF, (i>>8)&0xF, (i>>4)&0xF));
+                }
+            } else {
+                nonZeroCnt = 4096;
+                for (int i = 0; i <= 0xFFF; i++) {
+                    byte light = lightSupplier.supply(i&0xF, (i>>8)&0xF, (i>>4)&0xF);
+                    data[i] = Mapper.composeMappingId(light, bId, biome);
                 }
             }
         }
+        section.lvl0NonAirCount = nonZeroCnt;
     }
 
     //Support for other mods etc that use this entry point
