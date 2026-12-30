@@ -1,6 +1,7 @@
 package me.cortex.voxy.client.core;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.backend.opengl.GlConst;
 import com.mojang.renderpearl.backend.opengl.GlDevice;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
@@ -281,12 +282,18 @@ public class VoxyRenderSystem {
         for (int i = 0; i < oldBufferBindings.length; i++) {
             oldBufferBindings[i] = glGetIntegeri(GL_SHADER_STORAGE_BUFFER_BINDING, i);
         }
+        int prevVAO = glGetInteger(GL_VERTEX_ARRAY_BINDING);
+        int prevProg = glGetInteger(GL_CURRENT_PROGRAM);
 
         var glStateManager = ((GlDevice)((GpuDeviceAccessor)RenderSystem.getDevice()).voxy$getBackend()).stateManager();
         glStateManager._enableDepthTest();
         glStateManager._depthFunc(this.properties.closerEqualDepthCompare());
         glStateManager._depthMask(true);
         glStateManager._disablePolygonOffset();
+        glStateManager._disableBlend(0);
+        glStateManager._blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+        glStateManager._blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glStateManager._disableScissorTest();
 
         int oldFB = GL11.glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
 
@@ -358,14 +365,12 @@ public class VoxyRenderSystem {
         glViewport(dims[0], dims[1], dims[2], dims[3]);
 
         {//Reset state manager stuffs
-            glStateManager._glUseProgram(0);
-            glUseProgram(0);
+            glUseProgram(prevProg);
             glStateManager._enableDepthTest();
             glEnable(GL_DEPTH_TEST);
             glDisable(GL_STENCIL_TEST);
 
-            glStateManager._glBindVertexArray(0);//Clear binding
-            glBindVertexArray(0);
+            glBindVertexArray(prevVAO);
 
             glStateManager._activeTexture(GlConst.GL_TEXTURE1);
             for (int i = 0; i < 12; i++) {
