@@ -429,7 +429,8 @@ dependencies {
 
 jmh {
     zip64 = true
-    includes=["SaveLoadJMH"]
+    //includes=["SaveLoadJMH"]
+    includes=["WorldUpdaterJMH"]
     //profilers = ["xperfasm"]
 }
 

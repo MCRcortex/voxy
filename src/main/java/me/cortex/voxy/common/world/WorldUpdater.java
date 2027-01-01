@@ -119,19 +119,15 @@ public class WorldUpdater {
                 // i.e. instead of doing 4 consecutive blocks, which would all be in the same cache line
                 // do 4 seperate rows so they are in different cache lines, should allow
                 // more instruction pipelining (in theory)
-                for (int i = 0; i <= 0xFFF; i+=4) {
+                for (int i = 0; i <= 0xFFF; i+=1) {
                     int cSecIdx = secIdx + baseSec;
                     secIdx = (secIdx + iSecMsk1) & secMsk;
 
-                    long oldId0 = secD[cSecIdx+0]; secD[cSecIdx+0] = vdat[i+0];
-                    long oldId1 = secD[cSecIdx+1]; secD[cSecIdx+1] = vdat[i+1];
-                    long oldId2 = secD[cSecIdx+2]; secD[cSecIdx+2] = vdat[i+2];
-                    long oldId3 = secD[cSecIdx+3]; secD[cSecIdx+3] = vdat[i+3];
-
-                    nonAirCount += Mapper.isNotAirInt(oldId0); didStateChange |= vdat[i+0] != oldId0;
-                    nonAirCount += Mapper.isNotAirInt(oldId1); didStateChange |= vdat[i+1] != oldId1;
-                    nonAirCount += Mapper.isNotAirInt(oldId2); didStateChange |= vdat[i+2] != oldId2;
-                    nonAirCount += Mapper.isNotAirInt(oldId3); didStateChange |= vdat[i+3] != oldId3;
+                    long oldId0 = secD[cSecIdx];
+                    nonAirCount += Mapper.isNotAirInt(oldId0);
+                    long v = vdat[i];
+                    didStateChange |= v != oldId0;
+                    secD[cSecIdx] = v;
                 }
             } else {
                 int baseVIdx = VoxelizedSection.getBaseIndexForLevel(lvl);
